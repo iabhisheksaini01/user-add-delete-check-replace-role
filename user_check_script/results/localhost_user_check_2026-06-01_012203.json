@@ -1,0 +1,35 @@
+{
+    "existing_users": [
+        {
+            "home": "/Users/root",
+            "shell": "-",
+            "uid": "-",
+            "user": "root"
+        },
+        {
+            "home": "/Users/abhishek",
+            "shell": "-",
+            "uid": "-",
+            "user": "abhishek"
+        },
+        {
+            "home": "/Users/daemon",
+            "shell": "-",
+            "uid": "-",
+            "user": "daemon"
+        }
+    ],
+    "missing_users": [
+        "ghost_user"
+    ],
+    "report_info": {
+        "generated_at": "2026-06-01 01:22:03",
+        "host": "localhost",
+        "os_family": "Darwin"
+    },
+    "summary": {
+        "total_checked": 4,
+        "total_existing": 3,
+        "total_missing": 1
+    }
+}

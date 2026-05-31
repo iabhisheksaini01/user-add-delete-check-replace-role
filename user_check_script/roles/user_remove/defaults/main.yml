@@ -1,0 +1,23 @@
+---
+# ══════════════════════════════════════════════════════════════
+# ROLE: user_remove — Default Variables
+# Yahan define karo: kon se users OS se hatane hain
+# ══════════════════════════════════════════════════════════════
+
+# Users jo OS se hatane hain
+# enable_user_remove: true karo control.yml mein, phir list do
+os_users_to_remove: []
+
+# Example (uncomment karke use karo):
+# os_users_to_remove:
+#   - name: alice                  # (required) username
+#     remove_home: false           # (optional) home dir bhi hatao? default: false (SAFE)
+#     force: false                 # (optional) logged-in user ko bhi hatao? default: false
+
+# ── Protected users — ye kabhi nahi hatenge ────────────────
+os_protected_users:
+  - root
+  - daemon
+  - nobody
+  - bin
+  - sys

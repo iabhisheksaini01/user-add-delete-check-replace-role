@@ -1,0 +1,29 @@
+---
+# ══════════════════════════════════════════════════════════════
+# ROLE: user_modify — Default Variables
+# Yahan define karo: kon se users modify karne hain
+# ══════════════════════════════════════════════════════════════
+
+# Users jinhe modify karna hai
+# enable_user_modify: true karo control.yml mein, phir list do
+os_users_to_modify: []
+
+# Example (uncomment karke use karo):
+# os_users_to_modify:
+#   - name: alice                  # (required) username (must already exist)
+#     shell: /bin/zsh              # (optional) shell change karo
+#     groups:                      # (optional) groups update karo
+#       - sudo
+#     append: true                 # (optional) true = groups add | false = replace
+#     comment: "Alice S."          # (optional) full name update karo
+#     password: "hashed_val"       # (optional) pre-hashed password only
+#     locked: false                # (optional) true = lock | false = unlock
+#     expires: -1                  # (optional) -1 = never expire
+
+# ── Protected users — ye kabhi modify nahi honge ──────────
+os_protected_users:
+  - root
+  - daemon
+  - nobody
+  - bin
+  - sys

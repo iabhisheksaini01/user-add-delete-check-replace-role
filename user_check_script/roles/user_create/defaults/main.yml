@@ -1,0 +1,37 @@
+---
+# ══════════════════════════════════════════════════════════════
+# ROLE: user_create — Default Variables
+# Yahan define karo: kon se users OS pe banana hain
+# ══════════════════════════════════════════════════════════════
+
+# Users jo OS pe banana hain
+# enable_user_create: true karo control.yml mein, phir list do
+os_users_to_create:
+  - name: sarika
+    shell: /bin/zsh
+    comment: "Sarika"
+    create_home: true
+
+# Example (uncomment karke use karo):
+# os_users_to_create:
+#   - name: alice                  # (required) username
+#     shell: /bin/bash             # (optional) default: /bin/bash Linux | /bin/zsh macOS
+#     groups:                      # (optional) list of groups
+#       - sudo
+#       - docker
+#     comment: "Alice Smith"       # (optional) full name
+#     uid: 1050                    # (optional) specific UID
+#     create_home: true            # (optional) default: true
+#     home: /home/alice            # (optional) custom home path
+#     system: false                # (optional) system account? default: false
+#     password: "hashed_val"       # (optional) pre-hashed password only
+#     locked: false                # (optional) true = lock account after creation
+#     expires: -1                  # (optional) -1 = never expire
+
+# ── Protected users — ye kabhi nahi banenge ────────────────
+os_protected_users:
+  - root
+  - daemon
+  - nobody
+  - bin
+  - sys

@@ -1,0 +1,21 @@
+---
+# ══════════════════════════════════════════════════════════════
+# ROLE: user_check — Default Variables
+# Yahan define karo: kon se users check karne hain
+# ══════════════════════════════════════════════════════════════
+
+# Users ki list jo check karni hai
+users_to_check:
+  - root
+  - abhishek
+  - ghost_user
+  - daemon
+
+# true = play fail karo agar koi user missing ho
+fail_on_missing: false
+
+# Kitne JSON reports rakhne hain per host (0 = sab raho)
+report_keep_count: 3
+
+# Kitne din purane reports delete karo (0 = off)
+report_retention_days: 0

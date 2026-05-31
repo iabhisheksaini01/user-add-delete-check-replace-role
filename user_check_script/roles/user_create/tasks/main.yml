@@ -1,0 +1,135 @@
+---
+# ============================================================
+# ROLE: user_create — Create OS users (enterprise grade)
+# ============================================================
+
+- name: "user_create | Gather OS and date facts"
+  ansible.builtin.setup:
+    filter:
+      - ansible_os_family
+      - ansible_date_time
+
+# ── Validate: name required and not protected ────────────────
+- name: "user_create | Validate input and protected user check"
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - item.name | length > 0
+      - item.name not in os_protected_users
+    fail_msg: >-
+      BLOCKED: '{{ item.name | default("UNKNOWN") }}' is missing 'name'
+      or is a protected user. Protected: {{ os_protected_users }}
+    success_msg: "PRE-FLIGHT OK — '{{ item.name }}'"
+  loop: "{{ os_users_to_create }}"
+  loop_control:
+    label: "{{ item.name | default('UNKNOWN') }}"
+
+# ── Pre-check: which users already exist ────────────────────
+- name: "user_create | Pre-check existing users"
+  ansible.builtin.command:
+    cmd: "id {{ item.name }}"
+  loop: "{{ os_users_to_create }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: __create_precheck
+  changed_when: false
+  failed_when: false
+
+- name: "user_create | Pre-flight status"
+  ansible.builtin.debug:
+    msg: "{{ item.item.name }} → {{ 'ALREADY EXISTS (idempotent)' if item.rc == 0 else 'WILL BE CREATED' }}"
+  loop: "{{ __create_precheck.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+# ── Create users ─────────────────────────────────────────────
+- name: "user_create | Create users on OS"
+  ansible.builtin.user:
+    name:        "{{ item.name }}"
+    uid:         "{{ item.uid         | default(omit) }}"
+    shell:       "{{ item.shell       | default('/bin/zsh' if ansible_facts['os_family'] == 'Darwin' else '/bin/bash') }}"
+    groups:      "{{ item.groups      | default(omit) }}"
+    append:      "{{ item.append      | default(true) }}"
+    comment:     "{{ item.comment     | default(omit) }}"
+    password:    "{{ item.password    | default(omit) }}"
+    create_home: "{{ item.create_home | default(true) }}"
+    home:        "{{ item.home        | default(omit) }}"
+    system:      "{{ item.system      | default(false) }}"
+    expires:     "{{ item.expires     | default(omit) }}"
+    state: present
+  loop: "{{ os_users_to_create }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+  register: __create_results
+
+# ── Lock accounts if requested ───────────────────────────────
+- name: "user_create | Lock accounts where locked=true"
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    state: present
+    password_lock: true
+  loop: "{{ os_users_to_create | selectattr('locked', 'defined') | selectattr('locked', 'equalto', true) | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+  when: os_users_to_create | selectattr('locked', 'defined') | selectattr('locked', 'equalto', true) | list | length > 0
+
+# ── Post-verify: confirm users exist ────────────────────────
+- name: "user_create | Post-verify users exist"
+  ansible.builtin.command:
+    cmd: "id {{ item.name }}"
+  loop: "{{ os_users_to_create }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: false
+  failed_when: false
+  register: __create_postcheck
+
+- name: "user_create | Assert post-verify passed"
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+    fail_msg: "POST-VERIFY FAILED: '{{ item.item.name }}' was not created successfully!"
+    success_msg: "VERIFIED: '{{ item.item.name }}' exists on OS"
+  loop: "{{ __create_postcheck.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+# ── Audit report ─────────────────────────────────────────────
+- name: "user_create | Build audit report"
+  ansible.builtin.set_fact:
+    __create_audit:
+      operation:  "OS_CREATE"
+      timestamp:  "{{ ansible_facts['date_time']['date'] }} {{ ansible_facts['date_time']['time'] }}"
+      host:       "{{ inventory_hostname }}"
+      os_family:  "{{ ansible_facts['os_family'] }}"
+      total:      "{{ os_users_to_create | length }}"
+      created:    "{{ __create_results.results | selectattr('changed', 'equalto', true)  | map(attribute='item') | map(attribute='name') | list }}"
+      preexisted: "{{ __create_results.results | selectattr('changed', 'equalto', false) | map(attribute='item') | map(attribute='name') | list }}"
+
+- name: "user_create | Save audit report"
+  ansible.builtin.copy:
+    dest: >-
+      {{ playbook_dir }}/results/{{ inventory_hostname }}_os_create_{{
+         ansible_facts['date_time']['date'] }}_{{
+         ansible_facts['date_time']['hour'] }}{{
+         ansible_facts['date_time']['minute'] }}{{
+         ansible_facts['date_time']['second'] }}.json
+    content: "{{ __create_audit | to_nice_json }}"
+    mode: "0644"
+  delegate_to: localhost
+
+- name: "user_create | Print audit summary"
+  ansible.builtin.debug:
+    msg:
+      - "============================================"
+      - " OS USER CREATION — AUDIT REPORT"
+      - " HOST       : {{ __create_audit.host }}"
+      - " TIMESTAMP  : {{ __create_audit.timestamp }}"
+      - "--------------------------------------------"
+      - " TOTAL      : {{ __create_audit.total }}"
+      - " CREATED    : {{ __create_audit.created }}"
+      - " PRE-EXISTED: {{ __create_audit.preexisted }}"
+      - " STATUS     : ALL VERIFIED ✓"
+      - "============================================"

@@ -1,0 +1,43 @@
+---
+# ============================================================
+# MASTER PLAYBOOK — Enterprise User Management
+# Control everything from: group_vars/all/control.yml
+# Run: ansible-playbook site.yml
+# ============================================================
+- name: "Enterprise User Management"
+  hosts: all
+  gather_facts: false
+
+  vars_prompt:
+    - name: __become_pass
+      prompt: "Sudo password (required for create/remove/modify — press Enter to skip for check only)"
+      private: true
+      default: ""
+
+  vars:
+    ansible_become_password: "{{ __become_pass }}"
+
+  tasks:
+    # ── Role 1: Check ──────────────────────────────────────
+    - name: "MASTER | Run user_check role"
+      ansible.builtin.include_role:
+        name: user_check
+      when: enable_user_check | bool
+
+    # ── Role 2: Create ─────────────────────────────────────
+    - name: "MASTER | Run user_create role"
+      ansible.builtin.include_role:
+        name: user_create
+      when: enable_user_create | bool
+
+    # ── Role 3: Remove ─────────────────────────────────────
+    - name: "MASTER | Run user_remove role"
+      ansible.builtin.include_role:
+        name: user_remove
+      when: enable_user_remove | bool
+
+    # ── Role 4: Modify ─────────────────────────────────────
+    - name: "MASTER | Run user_modify role"
+      ansible.builtin.include_role:
+        name: user_modify
+      when: enable_user_modify | bool

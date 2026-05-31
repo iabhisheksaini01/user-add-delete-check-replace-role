@@ -1,0 +1,11 @@
+---
+# ============================================================
+# CONTROL.YML — Role Switches Only
+# Set a role to true to enable it, false to disable.
+# Run: ansible-playbook site.yml
+# ============================================================
+
+enable_user_check:  true    # Verify users exist on target hosts
+enable_user_create: true    # Create new OS users
+enable_user_remove: false   # Remove OS users
+enable_user_modify: false   # Modify existing OS users

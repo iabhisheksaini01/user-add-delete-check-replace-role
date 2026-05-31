@@ -1,0 +1,148 @@
+---
+# ============================================================
+# ROLE: user_modify — Modify existing OS users (enterprise grade)
+# ============================================================
+
+- name: "user_modify | Gather OS and date facts"
+  ansible.builtin.setup:
+    filter:
+      - ansible_os_family
+      - ansible_date_time
+
+# ── Block protected users ────────────────────────────────────
+- name: "user_modify | Block modification of protected users"
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - item.name | length > 0
+      - item.name not in os_protected_users
+    fail_msg: >-
+      BLOCKED: '{{ item.name | default("UNKNOWN") }}' is a protected user.
+      Protected: {{ os_protected_users }}
+    success_msg: "PRE-FLIGHT OK — '{{ item.name }}' safe to modify"
+  loop: "{{ os_users_to_modify }}"
+  loop_control:
+    label: "{{ item.name | default('UNKNOWN') }}"
+
+# ── Pre-check: user must exist before modifying ──────────────
+- name: "user_modify | Pre-check user existence"
+  ansible.builtin.command:
+    cmd: "id {{ item.name }}"
+  loop: "{{ os_users_to_modify }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: __modify_precheck
+  changed_when: false
+  failed_when: false
+
+- name: "user_modify | Fail if user does not exist"
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+    fail_msg: >-
+      CANNOT MODIFY: '{{ item.item.name }}' does not exist.
+      Create it first with: enable_user_create: true
+    success_msg: "EXISTS — '{{ item.item.name }}' ready to modify"
+  loop: "{{ __modify_precheck.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+# ── Apply modifications ──────────────────────────────────────
+- name: "user_modify | Apply user modifications"
+  ansible.builtin.user:
+    name:     "{{ item.name }}"
+    shell:    "{{ item.shell    | default(omit) }}"
+    groups:   "{{ item.groups   | default(omit) }}"
+    append:   "{{ item.append   | default(true) }}"
+    comment:  "{{ item.comment  | default(omit) }}"
+    password: "{{ item.password | default(omit) }}"
+    expires:  "{{ item.expires  | default(omit) }}"
+    state: present
+  loop: "{{ os_users_to_modify }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+  register: __modify_results
+
+# ── Lock / Unlock accounts ───────────────────────────────────
+- name: "user_modify | Lock accounts where locked=true"
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    state: present
+    password_lock: true
+  loop: "{{ os_users_to_modify | selectattr('locked', 'defined') | selectattr('locked', 'equalto', true) | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+  when: os_users_to_modify | selectattr('locked', 'defined') | selectattr('locked', 'equalto', true) | list | length > 0
+
+- name: "user_modify | Unlock accounts where locked=false"
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    state: present
+    password_lock: false
+  loop: "{{ os_users_to_modify | selectattr('locked', 'defined') | selectattr('locked', 'equalto', false) | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+  when: os_users_to_modify | selectattr('locked', 'defined') | selectattr('locked', 'equalto', false) | list | length > 0
+
+# ── Post-verify: user still exists ──────────────────────────
+- name: "user_modify | Post-verify users still exist"
+  ansible.builtin.command:
+    cmd: "id {{ item.name }}"
+  loop: "{{ os_users_to_modify }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: __modify_postcheck
+  changed_when: false
+  failed_when: false
+
+- name: "user_modify | Assert post-verify passed"
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+    fail_msg: "POST-VERIFY FAILED: '{{ item.item.name }}' not found after modify!"
+    success_msg: "VERIFIED: '{{ item.item.name }}' exists and modified"
+  loop: "{{ __modify_postcheck.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+# ── Audit report ─────────────────────────────────────────────
+- name: "user_modify | Build audit report"
+  ansible.builtin.set_fact:
+    __modify_audit:
+      operation:  "OS_MODIFY"
+      timestamp:  "{{ ansible_facts['date_time']['date'] }} {{ ansible_facts['date_time']['time'] }}"
+      host:       "{{ inventory_hostname }}"
+      os_family:  "{{ ansible_facts['os_family'] }}"
+      total:      "{{ os_users_to_modify | length }}"
+      modified:   "{{ __modify_results.results | selectattr('changed', 'equalto', true)  | map(attribute='item') | map(attribute='name') | list }}"
+      unchanged:  "{{ __modify_results.results | selectattr('changed', 'equalto', false) | map(attribute='item') | map(attribute='name') | list }}"
+      changes:    "{{ os_users_to_modify }}"
+
+- name: "user_modify | Save audit report"
+  ansible.builtin.copy:
+    dest: >-
+      {{ playbook_dir }}/results/{{ inventory_hostname }}_os_modify_{{
+         ansible_facts['date_time']['date'] }}_{{
+         ansible_facts['date_time']['hour'] }}{{
+         ansible_facts['date_time']['minute'] }}{{
+         ansible_facts['date_time']['second'] }}.json
+    content: "{{ __modify_audit | to_nice_json }}"
+    mode: "0644"
+  delegate_to: localhost
+
+- name: "user_modify | Print audit summary"
+  ansible.builtin.debug:
+    msg:
+      - "============================================"
+      - " OS USER MODIFY — AUDIT REPORT"
+      - " HOST       : {{ __modify_audit.host }}"
+      - " TIMESTAMP  : {{ __modify_audit.timestamp }}"
+      - "--------------------------------------------"
+      - " TOTAL      : {{ __modify_audit.total }}"
+      - " MODIFIED   : {{ __modify_audit.modified }}"
+      - " UNCHANGED  : {{ __modify_audit.unchanged }}"
+      - " STATUS     : ALL VERIFIED ✓"
+      - "============================================"

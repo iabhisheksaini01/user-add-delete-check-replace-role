@@ -1,0 +1,117 @@
+---
+# ============================================================
+# ROLE: user_remove — Remove OS users (enterprise grade)
+# ============================================================
+
+- name: "user_remove | Gather OS and date facts"
+  ansible.builtin.setup:
+    filter:
+      - ansible_os_family
+      - ansible_date_time
+
+# ── Block protected users ────────────────────────────────────
+- name: "user_remove | Block removal of protected users"
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - item.name | length > 0
+      - item.name not in os_protected_users
+    fail_msg: >-
+      BLOCKED: '{{ item.name | default("UNKNOWN") }}' is a protected user.
+      Protected: {{ os_protected_users }}
+    success_msg: "PRE-FLIGHT OK — '{{ item.name }}' safe to remove"
+  loop: "{{ os_users_to_remove }}"
+  loop_control:
+    label: "{{ item.name | default('UNKNOWN') }}"
+
+# ── Pre-check: who exists ────────────────────────────────────
+- name: "user_remove | Pre-check user existence"
+  ansible.builtin.command:
+    cmd: "id {{ item.name }}"
+  loop: "{{ os_users_to_remove }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: __remove_precheck
+  changed_when: false
+  failed_when: false
+
+- name: "user_remove | Pre-flight status"
+  ansible.builtin.debug:
+    msg: "{{ item.item.name }} → {{ 'EXISTS — will be removed' if item.rc == 0 else 'NOT FOUND (skip)' }}"
+  loop: "{{ __remove_precheck.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+# ── Remove users (safe default: home kept) ───────────────────
+- name: "user_remove | Remove users from OS"
+  ansible.builtin.user:
+    name:   "{{ item.name }}"
+    state:  absent
+    remove: "{{ item.remove_home | default(false) }}"
+    force:  "{{ item.force       | default(false) }}"
+  loop: "{{ os_users_to_remove }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+  register: __remove_results
+
+# ── Post-verify: users are gone ──────────────────────────────
+- name: "user_remove | Post-verify users are removed"
+  ansible.builtin.command:
+    cmd: "id {{ item.name }}"
+  loop: "{{ os_users_to_remove }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: __remove_postcheck
+  changed_when: false
+  failed_when: false
+
+- name: "user_remove | Assert post-verify passed"
+  ansible.builtin.assert:
+    that:
+      - item.rc != 0
+    fail_msg: "POST-VERIFY FAILED: '{{ item.item.name }}' still exists after removal!"
+    success_msg: "VERIFIED: '{{ item.item.name }}' successfully removed"
+  loop: "{{ __remove_postcheck.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+# ── Audit report ─────────────────────────────────────────────
+- name: "user_remove | Build audit report"
+  ansible.builtin.set_fact:
+    __remove_audit:
+      operation:    "OS_REMOVE"
+      timestamp:    "{{ ansible_facts['date_time']['date'] }} {{ ansible_facts['date_time']['time'] }}"
+      host:         "{{ inventory_hostname }}"
+      os_family:    "{{ ansible_facts['os_family'] }}"
+      total:        "{{ os_users_to_remove | length }}"
+      removed:      "{{ __remove_results.results | selectattr('changed', 'equalto', true)  | map(attribute='item') | map(attribute='name') | list }}"
+      not_found:    "{{ __remove_results.results | selectattr('changed', 'equalto', false) | map(attribute='item') | map(attribute='name') | list }}"
+      home_removed: "{{ os_users_to_remove | selectattr('remove_home', 'defined') | selectattr('remove_home', 'equalto', true) | map(attribute='name') | list }}"
+
+- name: "user_remove | Save audit report"
+  ansible.builtin.copy:
+    dest: >-
+      {{ playbook_dir }}/results/{{ inventory_hostname }}_os_remove_{{
+         ansible_facts['date_time']['date'] }}_{{
+         ansible_facts['date_time']['hour'] }}{{
+         ansible_facts['date_time']['minute'] }}{{
+         ansible_facts['date_time']['second'] }}.json
+    content: "{{ __remove_audit | to_nice_json }}"
+    mode: "0644"
+  delegate_to: localhost
+
+- name: "user_remove | Print audit summary"
+  ansible.builtin.debug:
+    msg:
+      - "============================================"
+      - " OS USER REMOVAL — AUDIT REPORT"
+      - " HOST        : {{ __remove_audit.host }}"
+      - " TIMESTAMP   : {{ __remove_audit.timestamp }}"
+      - "--------------------------------------------"
+      - " TOTAL       : {{ __remove_audit.total }}"
+      - " REMOVED     : {{ __remove_audit.removed }}"
+      - " NOT FOUND   : {{ __remove_audit.not_found }}"
+      - " HOME REMOVED: {{ __remove_audit.home_removed }}"
+      - " STATUS      : ALL VERIFIED ✓"
+      - "============================================"

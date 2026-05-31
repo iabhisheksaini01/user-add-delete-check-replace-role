@@ -1,0 +1,11 @@
+{
+    "created": [
+        "sarika"
+    ],
+    "host": "localhost",
+    "operation": "OS_CREATE",
+    "os_family": "Darwin",
+    "preexisted": [],
+    "timestamp": "2026-06-01 01:23:32",
+    "total": 1
+}
